@@ -1,0 +1,17 @@
+# 本地环境变量与凭据
+.env
+.env.*
+!/.env.example
+
+# Python 环境与缓存
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 打包产物
+build/
+dist/
+*.egg-info/
+.eggs/
