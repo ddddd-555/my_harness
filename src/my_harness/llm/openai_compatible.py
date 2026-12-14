@@ -114,7 +114,7 @@ class MYLLM:
               **kwargs, ) -> Iterator[str]:
         """逐段产出模型回复。
 
-        MysimpleAgent.stream_run() 消费这个生成器，把片段继续交给显示端。
+        agent.stream_run() 消费这个生成器，把片段继续交给显示端。
         第一次迭代时发起模型请求，请求或读取流时的异常交给调用方处理。
 
         Args:

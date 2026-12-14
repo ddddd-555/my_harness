@@ -1,6 +1,7 @@
 import os
 from tavily import TavilyClient
 from dotenv import load_dotenv
+from typing import Any, Dict, Iterable, List, Optional
 
 from .tool_base import Tool, ToolParam
 
@@ -69,11 +70,16 @@ class SearchTool(Tool):
         初始化搜索工具类
         继承自Tool基类，设置工具名称和描述
         """
-        super().__init__(name = "TavilySearch",
+        super().__init__(name = "tavily_search",
                          description = "通过 Tavily 搜索网页的工具类",)
         self.search = search  
-    def run(self, query: str) -> str:
-        return self.search(query)
+    def run(self, params: Dict[str, Any]) -> str:
+        """
+        Args:
+            params: 搜索工具接受的参数字典，包含以下字段:
+                - query(str): 必填, 要搜索的关键词或问题
+        """
+        return self.search(query = params["query"])
 
     def get_params(self):
         search_tool_params = [
@@ -81,6 +87,7 @@ class SearchTool(Tool):
                 name = "query",
                 type = "string",
                 description = "要搜索的关键词或问题",
+                required = True,
             )
         ]
 

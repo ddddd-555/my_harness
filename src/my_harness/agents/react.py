@@ -45,14 +45,14 @@ class ReActAgent(Agent):
     Examples:
         将已配置的 llm 和已注册工具的 registry 传给 Agent。
 
-            agent = ReActAgent(llm, registry, max_steps=3)
+            agent = ReActAgent("助手", llm, registry, max_steps=3)
             answer = agent.run("科技馆周六几点开门？")
     """
 
     def __init__(self,
                  name: str,
                  llm: MYLLM,
-                 tool_registery: ToolRegistry,
+                 tool_registry: Optional[ToolRegistry] = None,
                  max_steps: int = 5,
                  system_prompt: Optional[str] = None,
                  config: Optional[Config] = None,):
@@ -68,17 +68,19 @@ class ReActAgent(Agent):
         Examples:
             使用已配置的 llm 和包含 Search 的执行器。
 
-                registry = Toolregistry()
-                registry.registerTool("Search", "搜索场馆信息", search)
-                agent = ReActAgent(llm, registry, max_steps=3)
-                assert agent.tool_registry.getTool("Search") is search
+                registry = ToolRegistry()
+                registry.register_tool(SearchTool())
+                agent = ReActAgent("助手", llm, registry, max_steps=3)
+                assert agent.tool_registry.get_tool("tavily_search").name == "tavily_search"
         """
         super().__init__(
             name = name, 
             llm = llm,
             system_prompt = system_prompt,
-            config = config)
-        self.tool_registry = tool_registery
+            config = config,
+            tool_registry = tool_registry,)
+        if max_steps < 1:
+            raise ValueError("max_steps 必须大于 0")
         self.max_steps = max_steps
         self.history: list[str] = []
 
@@ -110,7 +112,7 @@ class ReActAgent(Agent):
             print(f"第{current_step}步")
 
             #1.格式化提示词 
-            available_tools = self.tool_registry.get_tools_description()
+            available_tools = self.tool_registry.get_prompt_description()
             history_str = "\n".join(self.history)
             prompt = REACT_PROMPT_TEMPLATE.format(
                 tools = available_tools,
@@ -120,8 +122,10 @@ class ReActAgent(Agent):
             prompt += retry_instruction
 
             #2.调用llm生成回答
-            messages = [{"role": "user",
-                         "content": prompt}]
+            messages = []
+            if self.system_prompt:
+                messages.append({"role": "system", "content": self.system_prompt})
+            messages.append({"role": "user", "content": prompt})
             response = self.llm.think(messages=messages)
 
             if not response:
@@ -149,11 +153,7 @@ class ReActAgent(Agent):
 
             print(f"调用工具: {tool_name}, 输入: {tool_input}")
 
-            tool = self.tool_registry.get_tool(tool_name)
-            if not tool:
-                observation = f"Toolregistry中未能找到工具: {tool_name}"
-            else:
-                observation = tool.run(tool_input)
+            observation = self.tool_registry.execute_tool(tool_name, tool_input)
             print(f"工具返回: {observation}")
 
             #5.记录历史,将本轮的 action 和 observation 记录到历史中
@@ -234,7 +234,7 @@ if __name__ == "__main__":
     registry = ToolRegistry()
     tool = SearchTool()
     registry.register_tool(tool=tool)
-    agent = ReActAgent(llm = MYLLM(), tool_registery=registry, name = "tavily_search_react_agent")
+    agent = ReActAgent(llm = MYLLM(), tool_registry=registry, name = "tavily_search_react_agent")
     query = input("请输入你的问题: ")
     answer = agent.run(query)
     print(f"答案: {answer}")

@@ -1,6 +1,6 @@
 from dotenv import load_dotenv
 
-from .calculator_tool import create_calculator_registry
+from .calculator import create_calculator_registry
 
 load_dotenv()
 
@@ -26,7 +26,7 @@ def test_calculator_tool():
         "2-3",
         "2*3",
         "2/3",
-        "2^3",
+        "2**3",  # Python 中 ** 表示乘方，^ 表示按位异或
     ]
 
     for i, expression in enumerate(test_cases):

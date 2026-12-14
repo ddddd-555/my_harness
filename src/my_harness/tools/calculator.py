@@ -1,8 +1,10 @@
 import ast
 import operator
 import math
+from typing import Dict, Any
 
-from .registry import ToolRegistry
+from .registry import ToolRegistry, Tool
+from .tool_base import ToolParam
 
 def calculator(expression: str) -> str:
     """解析并计算一个数学表达式，返回结果文本。
@@ -102,7 +104,7 @@ def create_calculator_registry():
     应用也可以把这份注册表传给需要计算器的对话 Agent。
 
     Returns:
-        已将 calculator 注册为 my_calculator 的 ToolRegistry 实例。
+        已将 CalculatorTool 注册为 my_calculator 的 ToolRegistry 实例。
 
     Examples:
         创建注册表并计算表达式。
@@ -112,11 +114,32 @@ def create_calculator_registry():
     """
     registry = ToolRegistry()
 
-    # 注册计算器函数
-    registry.register_func(
-        name="my_calculator",
-        description="简单的数学计算工具，支持基本运算(+,-,*,/)和sqrt函数",
-        func=calculator
-    )
-
+    registry.register_tool(CalculatorTool())
     return registry
+
+class CalculatorTool(Tool):
+    """简单的数学计算工具，支持基本运算(+,-,*,/)和sqrt函数。"""
+    def __init__(self):
+        super().__init__(
+            name = "my_calculator",
+            description = "简单的数学计算工具，支持基本运算(+,-,*,/)和sqrt函数",
+        )
+        self.calculator = calculator
+    def run(self, params: Dict[str, Any]) -> str:
+        """
+        Args:
+            params: 计算器工具接受的参数字典，包含以下字段:
+                - expression(str): 必填, 要计算的数学表达式，例如 '2 + 3' 或 'sqrt(16)'。
+        """
+        return self.calculator(params["expression"])
+
+    def get_params(self):
+        return [
+            ToolParam(
+                name = "expression",
+                type = "string",
+                description = "要计算的数学表达式，例如 '2 + 3' 或 'sqrt(16)'",
+                required = True,
+
+            )
+        ]

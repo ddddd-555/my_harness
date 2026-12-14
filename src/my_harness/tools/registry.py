@@ -1,12 +1,13 @@
-from pydantic import BaseModel
-from typing import Any, Optional, Callable
+import json
+import re
+from typing import Any, Callable
 
 from .tool_base import Tool
 
 class ToolRegistry:
     """按名称登记、描述和执行工具。
 
-    MysimpleAgent 通过注册表生成工具提示词、查找 Tool 对象或执行
+    MySimpleAgent 通过注册表生成工具提示词、查找 Tool 对象或执行
     计算器函数。应用也可直接调用注册表测试工具。
 
     Examples:
@@ -24,7 +25,7 @@ class ToolRegistry:
         Examples:
             >>> registry = ToolRegistry()
             >>> registry.register_func("echo", "回显输入", lambda text: text)
-            工具 'echo' 注册成功
+            方法 'echo' 注册成功
             >>> registry.execute_tool("echo", "你好")
             '你好'
         """
@@ -36,7 +37,7 @@ class ToolRegistry:
     def register_tool(self, tool: Tool):
         """按名称注册一个 Tool 对象。
 
-        MysimpleAgent.add_tool() 用它把工具加入注册表。重复注册同名
+        MySimpleAgent.add_tool() 用它把工具加入注册表。重复注册同名
         Tool 对象时覆盖旧对象。当_functions中有同名函数时，取消注册并打印警告。
 
         Args:
@@ -59,7 +60,7 @@ class ToolRegistry:
     def register_func(self, name: str, description: str, func: Callable[[str],str]):
         """把普通 Python 函数注册为工具。
 
-        create_calculator_registry() 用它让模型和 Agent 能按名称找到计算器。
+        应用可用它注册接收一段文本的简单函数。
         重复注册同名函数时覆盖之前的条目。若_tools中有同名工具，取消注册并打印警告。
 
         Args:
@@ -85,8 +86,7 @@ class ToolRegistry:
     def get_tools_description(self) -> str:
         """生成供工具提示词使用的注册清单。
 
-        MysimpleAgent 在初始化时用它判断有无可用工具，并在
-        _get_enhanced_system_prompt() 中把清单发送给模型。
+        应用用它展示已注册工具。模型使用 get_prompt_description() 获取参数说明。
 
         Returns:
             每行一个 "- 工具名: 描述" 的文本。列表为空时返回 "没有可用工具"。
@@ -96,9 +96,9 @@ class ToolRegistry:
 
             >>> registry = ToolRegistry()
             >>> registry.register_func("echo", "回显输入", lambda text: text)
-            工具 'echo' 注册成功
+            方法 'echo' 注册成功
             >>> registry.register_func("uppercase", "将英文转为大写", str.upper)
-            工具 'uppercase' 注册成功
+            方法 'uppercase' 注册成功
             >>> print(registry.get_tools_description())
             - echo: 回显输入
             - uppercase: 将英文转为大写
@@ -113,40 +113,100 @@ class ToolRegistry:
 
         return "\n".join(descriptions) if descriptions else "没有可用工具"
 
-    def execute_tool(self, name: str, args: str | dict[str, Any]) -> str:
-        """根据名称找到工具并传入本次参数。
+    def get_prompt_description(self) -> str:
+        """为两个 Agent 的提示词补充参数名和类型，保留界面清单的原格式。"""
+        lines = []
+        for tool in self._tools.values():
+            fields = ", ".join(
+                f"{p.name}: {p.type}" + ("" if p.required else "（可选）")
+                for p in tool.get_params()
+            )
+            lines.append(f"- {tool.name}: {tool.description}（参数 {fields or '无'}）")
+        for name, info in self._functions.items():
+            lines.append(f"- {name}: {info['description']}")
+        return "\n".join(lines) or "没有可用工具"
 
-        MysimpleAgent._execute_tool_call() 用它运行计算器，计算器示例也
-        通过它测试函数注册与执行。Tool 对象走 run()，函数条目执行已注册的函数。
-
-        Args:
-            name: 要执行的工具名称。
-            args: 原样转交给工具的参数。Tool 对象通常接收字典，函数工具接收字符串。
-
-        Returns:
-            Tool.run() 或注册函数返回的结果。
-
-        Raises:
-            Exception: 工具未注册，或 Tool 对象和函数使用了同一个名称。
-                工具执行时抛出的异常也会传给调用方。
+    @staticmethod
+    def _parse_params(tool: Tool, args: str | dict[str, Any]) -> dict[str, Any]:
+        """根据 get_params() 转换本次调用。单参数支持纯文本，多参数支持命名输入。
 
         Examples:
-            假设 registry 已通过 create_calculator_registry() 注册计算器。
+            >>> ToolRegistry._parse_params(CalculatorTool(), "17*23")
+            {'expression': '17*23'}
+        """
+        fields = {p.name: p for p in tool.get_params()}
+        if isinstance(args, dict):
+            values = args.copy()
+        elif isinstance(args, str):
+            text = args.strip()
+            key, sep, value = text.partition("=")
+            if text.startswith("{"):
+                values = json.loads(text)
+            elif len(fields) == 1:
+                name = next(iter(fields))
+                # 只剥离声明过的前缀，保留搜索词、URL 中的等号和逗号。
+                values = {name: value.strip() if sep and key.strip() == name else text}
+            else:
+                values = {}
+                pairs = re.split(r",\s*(?=\w+\s*=)", text) if text else []
+                for pair in pairs:
+                    key, sep, value = pair.partition("=")
+                    if not sep:
+                        raise ValueError("请使用 key=value 或 JSON 对象")
+                    values[key.strip()] = value.strip()
+        else:
+            raise ValueError("参数应为字符串或字典")
 
+        unknown = values.keys() - fields.keys()
+        if unknown:
+            raise ValueError(f"未知参数 {', '.join(sorted(unknown))}")
+        for name, field in fields.items():
+            if name not in values:
+                if field.required:
+                    raise ValueError(f"缺少参数 {name}")
+                if field.default is not None:
+                    values[name] = field.default
+                continue
+            value = values[name]
+            if isinstance(value, str) and field.type != "string":
+                try:
+                    value = json.loads(value)
+                except ValueError:
+                    raise ValueError(f"{name} 应为 {field.type}") from None
+            types = {"string": (str,), "integer": (int,), "number": (int, float),
+                     "boolean": (bool,), "object": (dict,), "array": (list,), "null": (type(None),)}
+            if type(value) not in types[field.type] or (field.required and isinstance(value, str) and not value.strip()):
+                raise ValueError(f"请检查参数 {name}，预期类型为 {field.type}")
+            values[name] = value
+        return values
+
+    def execute_tool(self, name: str, args: str | dict[str, Any]) -> str:
+        """统一执行 Simple 和 ReAct 解析出的工具请求。
+
+        Args:
+            name: 注册名。
+            args: 单个输入、命名参数文本、JSON 对象文本或字典。
+
+        Returns:
+            工具结果或供模型修正调用的错误提示。普通函数仍接收字符串。
+
+        Examples:
+            >>> registry = create_calculator_registry()
             >>> registry.execute_tool("my_calculator", "2 + 3")
             '5'
         """
-        if self._tools.get(name) and self._functions.get(name):
-            raise Exception(f"工具 '{name}' 名称冲突")
-        
-        if self._tools.get(name):
-            return self._tools[name].run(args)
-
-        elif self._functions.get(name):
-            return f"不存在工具 '{name}'，只存在函数 '{name}'，请检查使用是否正确"
-        
-        else:
-            return f"工具 '{name}' 不存在"
+        tool = self._tools.get(name)
+        if tool is not None:
+            try:
+                params = self._parse_params(tool, args)
+            except ValueError as exc:
+                return f"工具 '{name}' 参数错误: {exc}"
+            return tool.run(params)
+        if name in self._functions:
+            if not isinstance(args, str):
+                return f"函数 '{name}' 只接受字符串"
+            return self._functions[name]["func"](args)
+        return f"工具 '{name}' 不存在"
 
     def get_tool_counts(self) -> int:
         """统计已登记的工具条目数。
@@ -168,7 +228,7 @@ class ToolRegistry:
     def get_tool(self, name: str) -> Tool:
         """按名称读取一个已注册的 Tool 对象。
 
-        MysimpleAgent._execute_tool_call() 在把参数解析成字典后用它取出
+        MySimpleAgent._execute_tool_call() 在把参数解析成字典后用它取出
         工具对象，再调用其 run()。函数工具由 execute_tool() 分派。
 
         Args:
@@ -195,7 +255,7 @@ class ToolRegistry:
     def unregister_tool(self, name: str) -> None:
         """按名称删除一个已注册的 Tool 对象。
 
-        MysimpleAgent.remove_tool() 调用此方法，从注册表中移除指定工具。
+        MySimpleAgent.remove_tool() 调用此方法，从注册表中移除指定工具。
 
         Args:
             name: 要删除的 Tool 对象的注册名。
@@ -242,3 +302,14 @@ class ToolRegistry:
         else:
             raise Exception(f"函数 '{name}' 不存在")
 
+    def list_tools(self) -> list[dict[str, str]]:
+        """返回已注册工具和函数的名称及说明，供应用展示。
+
+        Examples:
+            >>> registry.list_tools()[0]["name"]
+            'my_calculator'
+        """
+        items = [{"name": t.name, "description": t.description} for t in self._tools.values()]
+        items.extend({"name": name, "description": f["description"]}
+                     for name, f in self._functions.items())
+        return items

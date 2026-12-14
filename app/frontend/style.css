@@ -1,0 +1,137 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #24272c;
+  font: 15px/1.7 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 22px;
+  border-bottom: 1px solid #e9eaed;
+}
+#model {
+  color: #666d78;
+  font: 13px Consolas, monospace;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+button {
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 5px 10px;
+  border: 0;
+  color: #5b6270;
+  background: transparent;
+  border-radius: 7px;
+}
+button:hover:enabled { background: #f3f4f6; }
+button:disabled { cursor: default; opacity: .55; }
+#agent {
+  min-width: 0;
+  max-width: 42%;
+  border: 1px solid #d4d7dc;
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: white;
+  font: 600 14px "Segoe UI", sans-serif;
+  color: inherit;
+}
+#tools { margin-left: auto; background: #eff2f6; }
+dialog {
+  width: min(460px, 92vw);
+  color: inherit;
+  border: 1px solid #e1e4e8;
+  border-radius: 14px;
+  padding: 18px 22px;
+  box-shadow: 0 14px 50px #151d2b20;
+}
+dialog::backdrop { background: #151d2b30; }
+.panel-head, .tool { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.panel-head { padding-bottom: 10px; }
+.tool { border-top: 1px solid #e9eaed; padding: 14px 0; }
+.tool div { min-width: 0; overflow-wrap: anywhere; }
+.tool strong { font: 600 14px Consolas, monospace; }
+.tool small { display: block; color: #666d78; }
+.tool .reason, #toolError { color: #a54528; font-size: 13px; }
+.tool button { border: 1px solid #d4d7dc; }
+.tool button.add:enabled { background: #282d35; color: white; }
+#registered { margin-left: -10px; color: #285c9a; }
+#description, .calls pre {
+  padding: 10px 12px;
+  background: #f4f5f7;
+  border-radius: 7px;
+  font: 13px/1.65 Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 230px;
+  overflow: auto;
+}
+.calls { color: #59677b; font-size: 13px; margin-bottom: 8px; }
+.calls summary { cursor: pointer; }
+@media (max-width: 560px) {
+  header { gap: 5px; padding: 10px; }
+  #model { display: none; }
+}
+main { flex: 1; overflow-y: auto; }
+#messages, footer { width: min(780px, 100% - 40px); margin: 0 auto; }
+#messages { padding: 24px 0; display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+.turn { overflow-wrap: anywhere; }
+.user {
+  justify-self: end;
+  max-width: 88%;
+  background: #eff2f6;
+  border-radius: 14px;
+  padding: 9px 15px;
+}
+.user, .pending { white-space: pre-wrap; }
+.pending::after { content: "▍"; color: #788496; }
+.copy { margin: 4px 0 0 -6px; padding: 2px 6px; font-size: 12px; }
+
+.content > :first-child { margin-top: 0; }
+.content > :last-child { margin-bottom: 0; }
+.content p, .content ul, .content ol { margin: .65em 0; }
+.content ul, .content ol { padding-left: 1.6em; }
+.content h1, .content h2, .content h3 { font-size: 1.15em; margin: 1em 0 .3em; }
+.content a { color: #285c9a; }
+.content code { font: .93em/1.6 Consolas, monospace; background: #f4f5f7; padding: 2px 5px; border-radius: 4px; }
+.content pre { padding: 14px; background: #f4f5f7; border-radius: 8px; overflow: auto; }
+.content pre code { padding: 0; }
+.content blockquote { border-left: 3px solid #dedfe3; color: #646c79; margin: .7em 0; padding-left: 12px; }
+.content table { display: block; overflow-x: auto; border-collapse: collapse; }
+.content td, .content th { border: 1px solid #dedfe3; padding: 6px 12px; }
+
+footer { padding: 10px 0 14px; }
+#notice { margin-bottom: 8px; font-size: 13px; color: #a54528; }
+#composer {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  padding: 10px 10px 10px 16px;
+  border: 1px solid #d4d7dc;
+  border-radius: 13px;
+}
+#composer:focus-within { border-color: #929aa7; }
+textarea {
+  min-width: 0;
+  flex: 1;
+  max-height: 30vh;
+  border: 0;
+  padding: 4px 0;
+  outline: none;
+  resize: none;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+}
+#send { color: white; background: #282d35; padding: 6px 17px; }
+#send:hover:enabled { background: #414854; }
+.hint { margin-top: 6px; color: #727986; font-size: 12px; }

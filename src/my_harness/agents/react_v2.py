@@ -13,7 +13,7 @@ Action: 选择一个行动，格式必须是以下之一:
 
 ## 重要提醒
 1. 每次回应必须包含Thought和Action两部分
-2. 工具调用的格式必须严格遵循:工具名[参数]
+2. 工具调用的格式必须严格遵循:工具名[参数]，单参数直接写值，多参数写 key=value,key=value
 3. 只有当你确信有足够信息回答问题时，才使用Finish
 4. 如果工具返回的信息不够，继续使用其他工具或相同工具的不同参数
 
@@ -41,22 +41,19 @@ class ReActAgent(BaseReActAgent):
     """扩展原版 ReAct Agent 的配置入口。
 
     应用传入模型客户端和工具注册表，再调用 run() 处理需要工具的问题。
-    当前 run() 交给父类执行，沿用父类的提示词和任务轨迹。
+    复用父类的动作解析方法，每轮重置任务轨迹并保留跨轮问答。
 
     Args:
         name: Agent 实例的名称。
         llm: 提供 think() 方法的 MYLLM 实例。
         tool_registry: 保存可用工具的 ToolRegistry 实例。
-        sytem_prompt: 可选的系统提示词，当前保存在实例中。
+        system_prompt: 可选的系统提示词，在每一步的消息列表开头发送。
         config: 可选的框架配置对象。
         max_steps: 一次任务最多向模型请求动作的次数，默认 5。
         custom_prompt: 供 V2 使用的可选 ReAct 提示词模板。
 
-    Raises:
-        AttributeError: 当前构造方法访问了尚未赋值的 self.custom_prompt。
-
     Examples:
-        修复构造方法后，可使用已配置的 llm 和登记了搜索工具的 registry。
+        使用已配置的 llm 和登记了搜索工具的 registry。
 
             agent = ReActAgent("搜索助手", llm, registry, max_steps=3)
             answer = agent.run("科技馆周六几点开门？")
@@ -65,18 +62,18 @@ class ReActAgent(BaseReActAgent):
     def __init__(self, 
                  name: str,
                  llm: MYLLM,
-                 tool_registry: ToolRegistry,
-                 sytem_prompt: Optional[str] = None,
+                 tool_registry: Optional[ToolRegistry] = None,
+                 system_prompt: Optional[str] = None,
                  config: Optional[Config] = None,
                  max_steps: int = 5,
                  custom_prompt: Optional[str] = None,
     ):
         super().__init__(name = name,
                          llm = llm,
-                         tool_registery = tool_registry,
-                         max_steps = max_steps)
-        self.sytem_prompt = sytem_prompt
-        self.config = config
+                         tool_registry = tool_registry,
+                         max_steps = max_steps,
+                         system_prompt = system_prompt,
+                         config = config)
         self.prompt_template = custom_prompt if custom_prompt else REACT_PROMPT
 
     def run(self, input_text: str, **kwargs) -> str:
@@ -91,6 +88,7 @@ class ReActAgent(BaseReActAgent):
         print(f"\n\n'{self.name}' 开始处理问题 '{input_text}'\n\n")
 
         current_step = 0
+        self.history.clear()
 
         while current_step < self.max_steps:
             current_step += 1
@@ -99,13 +97,16 @@ class ReActAgent(BaseReActAgent):
             
 
             # .构建提示词
-            tools = self.tool_registry.get_tools_description()
+            tools = self.tool_registry.get_prompt_description()
             history_str = "\n".join(self.history)
             prompt = self.prompt_template.format(
                 tools = tools,
                 question = input_text,
                 history = history_str,
             )
+
+            if self.system_prompt:
+                messages.append({"role": "system", "content": self.system_prompt})
 
             # .添加历史信息
             for msg in self._history:
@@ -117,28 +118,26 @@ class ReActAgent(BaseReActAgent):
                          "content": prompt})
             response = self.llm.think(messages = messages, **kwargs)
 
+            if not response:
+                raise ValueError("模型没有返回正文")
+
             # .解析输出
             thought, action = self._parse_output(response)
             if thought:
                 print(f"\n本轮思考:\n{thought}\n")
 
-            # .检查是否完成
-            if action and action.startswith("Finish"):
-                _, final_answer = self._parse_action(action)
-                self.update_history(Message(role = "user", content = input_text))
-                self.update_history(Message(role = "assistant", content = final_answer))
-                print(f"\n\n本轮会话完成\n\n")
-                return final_answer
+            tool_name, tool_input = self._parse_action(action) if action else (None, None)
+            if not tool_name or not tool_input:
+                self.history.append("Observation: 动作格式无效，请输出一个有效的 Action。")
+                continue
+            if tool_name == "Finish":
+                self.update_history(Message(role="user", content=input_text))
+                self.update_history(Message(role="assistant", content=tool_input))
+                return tool_input
 
-            # .执行操作（工具调用等）
-            if action:
-                print(f"\n本轮操作:\n{action}\n")
-
-                tool_name, tool_input = self._parse_action(action)
-                observation = self.tool_registry.execute_tool(name = tool_name,
-                                                              args = tool_input)
-                self.history.append(f"Action: {action}")
-                self.history.append(f"Observation: {observation}")
+            observation = self.tool_registry.execute_tool(name=tool_name, args=tool_input)
+            self.history.append(f"Action: {action}")
+            self.history.append(f"Observation: {observation}")
 
         #达到最大步骤
         print(f"达到最大步骤{self.max_steps}，将直接返回当前答案")

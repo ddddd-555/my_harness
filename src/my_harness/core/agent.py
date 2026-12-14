@@ -1,14 +1,15 @@
 """定义 Agent 的运行接口和对话历史操作。"""
 from abc import ABC, abstractmethod
-from typing import Optional, Any
+from typing import Optional, Iterator
 from .message import Message
 from .config import Config
 from ..llm.openai_compatible import MYLLM
+from ..tools.registry import ToolRegistry
 
 class Agent(ABC):
     """为具体 Agent 提供统一的运行接口和对话历史。
 
-    MysimpleAgent 继承这个类，复用模型客户端、配置和历史管理。
+    MySimpleAgent 继承这个类，复用模型客户端、配置和历史管理。
 
     Attributes:
         name: Agent 名称，用于日志和调试。
@@ -19,7 +20,7 @@ class Agent(ABC):
     Examples:
         使用已配置的 llm 完成一轮对话，再查看历史中的助手回复。
 
-            agent = MysimpleAgent("助手", llm, system_prompt="请简洁回答。")
+            agent = MySimpleAgent("助手", llm, system_prompt="请简洁回答。")
             reply = agent.run("你好")
             assert agent.get_history()[-1].content == reply
     """
@@ -30,27 +31,30 @@ class Agent(ABC):
             llm: MYLLM,
             system_prompt: Optional[str] = None,
             config: Optional[Config] = None,
+            tool_registry: Optional[ToolRegistry] = None,
         ):
         """保存通用依赖，为当前实例创建独立的历史列表。
 
-        MysimpleAgent.__init__() 调用此方法完成基类初始化。
+        MySimpleAgent.__init__() 调用此方法完成基类初始化。
 
         Args:
             name: Agent 名称。
             llm: 调用方传入的模型客户端。
             system_prompt: 可选的系统提示词。
             config: 可选的配置对象，省略时创建 Config()。
+            tool_registry: 省略时为当前实例新建空注册表。
 
         Examples:
             创建子类实例时传入的设置由基类保存。
 
-                agent = MysimpleAgent("助手", llm, system_prompt="请用中文回答。")
+                agent = MySimpleAgent("助手", llm, system_prompt="请用中文回答。")
                 assert agent.system_prompt == "请用中文回答。"
         """
         self.name = name
         self.llm = llm
         self.system_prompt = system_prompt
         self.config = config or Config()
+        self.tool_registry = tool_registry if tool_registry is not None else ToolRegistry()
         self._history : list[Message] = []
 
     @abstractmethod
@@ -58,7 +62,7 @@ class Agent(ABC):
         """约定处理一条用户输入的抽象接口。
 
         应用调用具体 Agent 的 run() 来处理请求。子类实现消息组装、
-        模型调用和结果处理，例如 MysimpleAgent.run()。
+        模型调用和结果处理，例如 MySimpleAgent.run()。
 
         Args:
             input_text: 当前用户输入。
@@ -74,10 +78,21 @@ class Agent(ABC):
         """
         pass
 
+    def run_stream_return(self, input_text: str, **kwargs) -> Iterator[str]:
+        """为没有逐段输出能力的 Agent 提供统一的生成器入口。
+
+        Yields:
+            run() 返回的完整答案，只产出一次。子类可以覆盖此方法。
+
+        Examples:
+            >>> answer = "".join(agent.run_stream_return("你好"))
+        """
+        yield self.run(input_text, **kwargs)
+
     def update_history(self, message: Message):
         """将一条消息追加到当前实例的对话历史。
 
-        MysimpleAgent 的普通对话、工具循环和流式对话用它保存本轮
+        MySimpleAgent 的普通对话、工具循环和流式对话用它保存本轮
         用户消息及助手回复，供后续轮次读取。
 
         Args:

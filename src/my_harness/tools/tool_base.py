@@ -12,8 +12,8 @@ class ToolParam(BaseModel):
         name: 参数名，例如 "query"。
         type: Schema 类型，例如 "string"、"integer" 或 "array"。
         description: 向模型解释该值的填写方式。
-        required: 是否必填，默认 True。
-        default: 附加的默认值信息，使用默认值的逻辑由实际工具实现。
+        required: 是否必须提供此参数，默认 True。
+        default: 附加的默认值信息，注册表为缺省的可选参数填入非 None 的默认值。
 
     Examples:
         >>> param = ToolParam(name="query", type="string", description="搜索关键词")
@@ -105,7 +105,7 @@ class Tool(ABC):
         将生成的字典放入 SDK 的 tools 列表。
 
         Returns:
-            带有名称、描述和 JSON Schema 参数说明的函数字典。真值默认值
+            带有名称、描述和 JSON Schema 参数说明的函数字典。非 None 的默认值
             会写进参数描述。数组元素类型目前统一写为 "string"。
 
         Examples:
@@ -121,7 +121,7 @@ class Tool(ABC):
 
         #构建properties
         properties = {}
-        requiered = []
+        required = []
 
         for param in params:
             #基础属性定义
@@ -131,7 +131,7 @@ class Tool(ABC):
             }
 
             #如果参数有默认值，则添加默认值(OpenAI Schema 不支持默认值)
-            if param.default:
+            if param.default is not None:
                 prop["description"] = f"{param.description} (默认值: {param.default})"
 
             #如果是数组类型，添加items定义
@@ -142,7 +142,7 @@ class Tool(ABC):
 
             #收集必须参数            
             if param.required:
-                requiered.append(param.name)
+                required.append(param.name)
 
         return {
             "type": "function",
@@ -152,7 +152,7 @@ class Tool(ABC):
                 "parameters": {
                     "type": "object",
                     "properties": properties,
-                    "required": requiered
+                    "required": required
                 }
             }
         }

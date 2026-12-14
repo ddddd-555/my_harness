@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>My Harness</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <header>
+    <select id="agent" aria-label="选择 Agent" title="每个 Agent 独立保留对话和工具" disabled></select>
+    <span id="model"></span>
+    <button id="tools" type="button" disabled>工具 (0)</button>
+    <button id="reset" type="button" disabled>清空历史</button>
+  </header>
+
+  <dialog id="panel" aria-labelledby="toolTitle">
+    <div class="panel-head">
+      <strong id="toolTitle">工具管理</strong>
+      <button id="close" aria-label="关闭工具管理">关闭</button>
+    </div>
+    <div id="toolList"></div>
+    <button id="registered">显示已注册工具</button>
+    <pre id="description" hidden></pre>
+    <div id="toolError" role="status"></div>
+  </dialog>
+
+  <main id="scroll">
+    <section id="messages" role="log" aria-label="对话记录"></section>
+  </main>
+
+  <footer>
+    <div id="notice" role="status" hidden></div>
+    <form id="composer">
+      <textarea id="message" aria-label="输入消息" placeholder="输入消息…" rows="1" disabled></textarea>
+      <button id="send" type="submit" disabled>发送</button>
+    </form>
+    <div class="hint">Enter 发送 · Shift + Enter 换行</div>
+  </footer>
+</body>
+</html>
